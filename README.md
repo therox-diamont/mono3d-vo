@@ -19,12 +19,21 @@ Document d'architecture complet : [`ARCHITECTURE.md`](./ARCHITECTURE.md).
 
 ---
 
-## Installation rapide
+## Installation rapide (Environnement `.venv` & VS Code)
 
+### Linux / WSL / VM
 ```bash
-pip install -r requirements.txt
-pip install -e .
+bash scripts/setup_env.sh
+source .venv/bin/activate
 ```
+
+### Windows (PowerShell)
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\setup_env.ps1
+.\.venv\Scripts\Activate.ps1
+```
+
+> Sous **VS Code**, le dossier inclut `.vscode/settings.json` (sélection automatique de `.venv` et de `pytest`) ainsi que `.vscode/launch.json` (**F5** pour lancer directement la webcam PC, la scène 3D synthétique WebGL ou le benchmark).
 
 ## Utilisation
 

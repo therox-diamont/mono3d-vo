@@ -1,0 +1,29 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Mono3D: Webcam PC + WebGL (source 0)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "mono3d.cli",
+      "args": ["--source", "0", "--port", "8765"],
+      "justMyCode": true
+    },
+    {
+      "name": "Mono3D: Scène 3D Synthétique + WebGL (VM / Sans Caméra)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "mono3d.cli",
+      "args": ["--source", "synthetic", "--loop", "--port", "8765"],
+      "justMyCode": true
+    },
+    {
+      "name": "Mono3D: Benchmark Temps Réel (Auto Webcam / Synthétique)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/benchmarks/run_benchmark.py",
+      "args": ["--source", "auto", "--frames", "600"],
+      "justMyCode": true
+    }
+  ]
+}
