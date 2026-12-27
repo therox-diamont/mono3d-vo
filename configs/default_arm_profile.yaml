@@ -1,0 +1,74 @@
+# Default pipeline configuration tuned for Profile 1: Embedded ARM CPU (Cortex-A72/A76)
+# Resolution: 640x480 @ 30 FPS (33.3 ms strict budget)
+
+camera:
+  width: 640
+  height: 480
+  target_fps: 30
+  assumed_hfov_deg: 62.0           # Used automatically when camera_intrinsics.yaml is absent
+  intrinsics_path: "configs/camera_intrinsics.yaml"
+
+frontend:
+  grid_cols: 8
+  grid_rows: 6
+  max_tracks: 360                  # ~7-8 features per cell (fits ARM L1/L2 cache)
+  replenish_threshold: 270
+  min_feature_dist_px: 10
+  fast_threshold: 14
+  klt_win_size: 15
+  klt_max_level: 3
+  klt_fb_max_err_px: 1.0           # Forward-Backward optical flow error gate
+  border_margin_px: 8
+
+bootstrap:
+  min_ref_features: 100
+  min_tracked_correspondences: 70
+  min_median_disp_px: 22.0
+  ransac_thresh_px: 1.5
+  min_cheirality_ratio: 0.85
+  min_median_parallax_deg: 1.5
+  max_reproj_err_px: 2.2
+
+tracking:
+  min_pnp_correspondences: 16
+  min_valid_inliers: 14
+  pnp_ransac_thresh_px: 2.8
+  pnp_max_iterations: 100
+  max_lost_frames_before_reset: 6
+
+triangulation:
+  min_parallax_deg: 1.2
+  max_reproj_err_px: 2.2
+  min_depth: 0.08
+  max_depth: 22.0
+
+keyframe:
+  min_frames_between_kf: 5
+  min_pnp_inliers_for_kf: 24
+  tracked_ratio_drop_trigger: 0.68
+  min_parallax_for_drop_deg: 1.0
+  high_parallax_trigger_deg: 3.2
+  redundancy_cull_ratio: 0.90
+
+local_ba:
+  enabled: true
+  every_n_keyframes: 2
+  max_opt_keyframes: 5             # Optimizes newest 5 KFs while older KFs anchor 7-DoF scale/pose
+  max_iterations: 12
+  huber_scale_px: 1.5
+
+memory:
+  max_keyframes: 10                # Sliding window ring-buffer
+  max_active_points: 2048          # Pre-allocated SoA slots
+  max_voxels: 32768                # Bounded spatial voxel hash (~1.2 MB)
+  voxel_size: 0.04                 # In canonical Z_med=1.0 units
+  max_trajectory_history: 2048
+  probation_min_inliers: 3
+  probation_max_age: 4
+  probation_min_ratio: 0.50
+
+viz:
+  enabled: true
+  host: "0.0.0.0"
+  port: 8765
+  jpeg_quality: 65

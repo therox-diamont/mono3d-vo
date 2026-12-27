@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mono3D-VO — Reconstruction 3D Monoculaire Temps Réel (WebGL)</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: rgba(16, 21, 31, 0.88);
+      --border: rgba(94, 118, 158, 0.25);
+      --text: #e6edf3;
+      --muted: #8b9bb4;
+      --accent: #38bdf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+    #glCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: grab;
+    }
+    #glCanvas:active { cursor: grabbing; }
+
+    .hud-panel {
+      position: fixed;
+      background: var(--panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    #topLeft {
+      top: 14px;
+      left: 14px;
+      width: 325px;
+    }
+    #bottomLeft {
+      bottom: 14px;
+      left: 14px;
+      width: 325px;
+    }
+    #topRight {
+      top: 14px;
+      right: 14px;
+      width: 320px;
+      padding: 8px;
+    }
+    .title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .title-row h1 {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+    .badge-track { background: rgba(52, 211, 153, 0.18); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.45); }
+    .badge-init  { background: rgba(251, 191, 36, 0.18); color: var(--amber); border: 1px solid rgba(251, 191, 36, 0.45); }
+    .badge-lost  { background: rgba(248, 113, 113, 0.18); color: var(--red); border: 1px solid rgba(248, 113, 113, 0.45); }
+
+    .calib-note {
+      font-size: 11px;
+      color: var(--amber);
+      background: rgba(251, 191, 36, 0.1);
+      border: 1px solid rgba(251, 191, 36, 0.25);
+      border-radius: 6px;
+      padding: 5px 8px;
+      margin-bottom: 10px;
+    }
+    .calib-ok {
+      color: var(--green);
+      background: rgba(52, 211, 153, 0.1);
+      border-color: rgba(52, 211, 153, 0.25);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+      margin-bottom: 10px;
+    }
+    .kpi {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 7px;
+      padding: 6px 8px;
+    }
+    .kpi-label { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+    .kpi-val { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+    .bars-title {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 76px 1fr 48px;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      margin-bottom: 4px;
+    }
+    .bar-track {
+      height: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 3px;
+      transition: width 0.12s linear;
+    }
+    .bar-val {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    button, select {
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--text);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover, select:hover { background: rgba(56, 189, 248, 0.24); }
+    button.danger {
+      background: rgba(248, 113, 113, 0.14);
+      border-color: rgba(248, 113, 113, 0.4);
+    }
+    button.danger:hover { background: rgba(248, 113, 113, 0.28); }
+
+    #pipImg {
+      width: 100%;
+      height: auto;
+      border-radius: 6px;
+      display: block;
+      background: #05070a;
+    }
+    .pip-caption {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 5px;
+      padding: 0 2px;
+    }
+    .legend-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-right: 3px;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="glCanvas"></canvas>
+
+  <div id="topLeft" class="hud-panel">
+    <div class="title-row">
+      <h1>Mono3D-VO · Géométrique ARM</h1>
+      <span id="stateBadge" class="badge badge-init">INIT</span>
+    </div>
+    <div id="calibBanner" class="calib-note">Intrinsèques : estimation auto (HFOV 62°)</div>
+
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-label">Cadence</div><div class="kpi-val" id="kpiFps">0.0 FPS</div></div>
+      <div class="kpi"><div class="kpi-label">Voxels 3D</div><div class="kpi-val" id="kpiVoxels">0</div></div>
+      <div class="kpi"><div class="kpi-label">RAM RSS</div><div class="kpi-val" id="kpiRam">0 Mo</div></div>
+      <div class="kpi"><div class="kpi-label">Pistes KLT</div><div class="kpi-val" id="kpiTracks">0</div></div>
+      <div class="kpi"><div class="kpi-label">Inliers PnP</div><div class="kpi-val" id="kpiInliers">0</div></div>
+      <div class="kpi"><div class="kpi-label">Keyframes</div><div class="kpi-val" id="kpiKf">0 / 10</div></div>
+    </div>
+
+    <div class="bars-title">
+      <span>Budget Temps / Trame</span>
+      <span id="totalMsLabel">0.0 ms / 33.3 ms</span>
+    </div>
+    <div class="bar-row"><span>Frontend KLT</span><div class="bar-track"><div id="barFe" class="bar-fill"></div></div><span id="valFe" class="bar-val">0.0 ms</span></div>
+    <div class="bar-row"><span>PnP + LM</span><div class="bar-track"><div id="barPose" class="bar-fill"></div></div><span id="valPose" class="bar-val">0.0 ms</span></div>
+    <div class="bar-row"><span>Triang / Map</span><div class="bar-track"><div id="barMap" class="bar-fill"></div></div><span id="valMap" class="bar-val">0.0 ms</span></div>
+    <div class="bar-row"><span>Local BA</span><div class="bar-track"><div id="barBa" class="bar-fill" style="background:#a78bfa"></div></div><span id="valBa" class="bar-val">0.0 ms</span></div>
+  </div>
+
+  <div id="bottomLeft" class="hud-panel">
+    <div class="bars-title"><span>Contrôles Caméra WebGL 3D</span><span id="frameCounter">#0</span></div>
+    <div class="controls-row">
+      <button id="btnFollow">Suivre Caméra : ON</button>
+      <button id="btnResetView">Recadrer Vue</button>
+      <select id="colorMode">
+        <option value="height">Couleur : Hauteur + Intensité</option>
+        <option value="depth">Couleur : Profondeur Z</option>
+        <option value="luma">Couleur : Luminance Pure</option>
+      </select>
+      <select id="ptSize">
+        <option value="3.5">Points : 3.5 px</option>
+        <option value="2.0">Points : 2.0 px</option>
+        <option value="5.5">Points : 5.5 px</option>
+      </select>
+      <button id="btnResetMap" class="danger">Reset Carte 3D</button>
+    </div>
+    <div style="font-size:10px;color:var(--muted);margin-top:7px;">
+      Clic gauche : Orbite · Clic droit / Maj+Clic : Pan · Molette : Zoom
+    </div>
+  </div>
+
+  <div id="topRight" class="hud-panel">
+    <img id="pipImg" alt="Suivi 2D KLT & Grille 8x6" />
+    <div class="pip-caption">
+      <span><i class="legend-dot" style="background:#50f06e"></i>Inliers PnP</span>
+      <span><i class="legend-dot" style="background:#faaa3c"></i>Probation</span>
+      <span><i class="legend-dot" style="background:#46d2dc"></i>KLT 2D</span>
+    </div>
+  </div>
+
+  <script>
+    // --- Zero-dependency Native WebGL 3D Engine ---
+    const canvas = document.getElementById("glCanvas");
+    const gl = canvas.getContext("webgl", { antialias: true, alpha: false });
+
+    const VS_SRC = `
+      attribute vec3 aPos;
+      attribute vec3 aColor;
+      uniform mat4 uMVP;
+      uniform float uPointSize;
+      varying vec3 vColor;
+      void main() {
+        gl_Position = uMVP * vec4(aPos, 1.0);
+        gl_PointSize = uPointSize;
+        vColor = aColor;
+      }
+    `;
+    const FS_SRC = `
+      precision mediump float;
+      varying vec3 vColor;
+      uniform int uIsPoint;
+      void main() {
+        if (uIsPoint == 1) {
+          vec2 c = gl_PointCoord - vec2(0.5);
+          if (dot(c, c) > 0.25) discard;
+        }
+        gl_FragColor = vec4(vColor, 1.0);
+      }
+    `;
+
+    function compileShader(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      return s;
+    }
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VS_SRC));
+    gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FS_SRC));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+
+    const locPos = gl.getAttribLocation(prog, "aPos");
+    const locCol = gl.getAttribLocation(prog, "aColor");
+    const locMVP = gl.getUniformLocation(prog, "uMVP");
+    const locPtSize = gl.getUniformLocation(prog, "uPointSize");
+    const locIsPt = gl.getUniformLocation(prog, "uIsPoint");
+
+    function makeBuf() { return { pos: gl.createBuffer(), col: gl.createBuffer(), count: 0 }; }
+    const gridBuf = makeBuf();
+    const cloudBuf = makeBuf();
+    const trajBuf = makeBuf();
+    const frustumBuf = makeBuf();
+    const kfBuf = makeBuf();
+
+    function uploadBuf(buf, posF32, colF32) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf.pos);
+      gl.bufferData(gl.ARRAY_BUFFER, posF32, gl.DYNAMIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf.col);
+      gl.bufferData(gl.ARRAY_BUFFER, colF32, gl.DYNAMIC_DRAW);
+      buf.count = posF32.length / 3;
+    }
+
+    // Build ground reference grid in GL coordinates (Y = -0.5)
+    (function buildGrid() {
+      const p = [], c = [];
+      const extent = 4.0, step = 0.4, y = -0.45;
+      for (let v = -extent; v <= extent + 1e-4; v += step) {
+        p.push(-extent, y, v, extent, y, v);
+        p.push(v, y, -extent, v, y, extent);
+        for (let k = 0; k < 4; k++) c.push(0.14, 0.19, 0.27);
+      }
+      uploadBuf(gridBuf, new Float32Array(p), new Float32Array(c));
+    })();
+
+    // Matrix helpers (column-major 4x4)
+    function mat4Perspective(fovRad, aspect, near, far) {
+      const f = 1.0 / Math.tan(fovRad * 0.5), nf = 1.0 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, (2 * far * near) * nf, 0
+      ]);
+    }
+    function mat4LookAt(eye, target, up) {
+      let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+      let zl = Math.hypot(zx, zy, zz) || 1; zx /= zl; zy /= zl; zz /= zl;
+      let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
+      let xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xy /= xl; xz /= xl;
+      const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+      return new Float32Array([
+        xx, yx, zx, 0,
+        xy, yy, zy, 0,
+        xz, yz, zz, 0,
+        -(xx*eye[0] + xy*eye[1] + xz*eye[2]),
+        -(yx*eye[0] + yy*eye[1] + yz*eye[2]),
+        -(zx*eye[0] + zy*eye[1] + zz*eye[2]),
+        1
+      ]);
+    }
+    function mat4Mul(a, b) {
+      const o = new Float32Array(16);
+      for (let c = 0; c < 4; c++) {
+        for (let r = 0; r < 4; r++) {
+          o[c*4 + r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+        }
+      }
+      return o;
+    }
+
+    // Orbit camera state
+    let yaw = 0.48, pitch = 0.36, dist = 2.6;
+    let target = [0, 0, -0.8];
+    let followCam = true;
+    let dragging = false, panMode = false, lastX = 0, lastY = 0;
+
+    canvas.addEventListener("contextmenu", e => e.preventDefault());
+    canvas.addEventListener("mousedown", e => {
+      dragging = true;
+      panMode = (e.button === 2 || e.shiftKey);
+      lastX = e.clientX; lastY = e.clientY;
+    });
+    window.addEventListener("mouseup", () => { dragging = false; });
+    window.addEventListener("mousemove", e => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
+      lastX = e.clientX; lastY = e.clientY;
+      if (panMode) {
+        followCam = false;
+        updateFollowBtn();
+        const s = dist * 0.0018;
+        target[0] -= dx * Math.cos(yaw) * s;
+        target[2] -= dx * Math.sin(yaw) * s;
+        target[1] += dy * s;
+      } else {
+        yaw -= dx * 0.006;
+        pitch = Math.max(-1.45, Math.min(1.45, pitch + dy * 0.006));
+      }
+    });
+    canvas.addEventListener("wheel", e => {
+      e.preventDefault();
+      dist = Math.max(0.25, Math.min(25.0, dist * (1.0 + e.deltaY * 0.001)));
+    }, { passive: false });
+
+    function updateFollowBtn() {
+      document.getElementById("btnFollow").textContent = "Suivre Caméra : " + (followCam ? "ON" : "OFF");
+    }
+    document.getElementById("btnFollow").onclick = () => { followCam = !followCam; updateFollowBtn(); };
+    document.getElementById("btnResetView").onclick = () => { yaw = 0.48; pitch = 0.36; dist = 2.6; target = [0, 0, -0.8]; };
+    document.getElementById("btnResetMap").onclick = () => { fetch("/api/reset", { method: "POST" }); };
+
+    // Decode base64 binary arrays
+    function b64ToFloat32(b64) {
+      if (!b64) return new Float32Array(0);
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Float32Array(bytes.buffer);
+    }
+    function b64ToUint8(b64) {
+      if (!b64) return new Uint8Array(0);
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    // CV (X right, Y down, Z forward) -> GL (X right, Y up, -Z forward)
+    function cvToGl(x, y, z) { return [x, -y, -z]; }
+
+    function turboColormap(t) {
+      const x = Math.max(0, Math.min(1, t));
+      const r = Math.max(0, Math.min(1, 0.135 + x * (2.15 - x * 1.45)));
+      const g = Math.max(0, Math.min(1, Math.sin(x * Math.PI) * 0.92 + 0.12));
+      const b = Math.max(0, Math.min(1, 0.95 - x * 0.85));
+      return [r, g, b];
+    }
+
+    let rawPtsCV = new Float32Array(0);
+    let rawLum = new Uint8Array(0);
+
+    function rebuildCloudColors() {
+      const n = rawPtsCV.length / 3;
+      if (n === 0) { cloudBuf.count = 0; return; }
+      const pos = new Float32Array(n * 3);
+      const col = new Float32Array(n * 3);
+      const mode = document.getElementById("colorMode").value;
+
+      for (let i = 0; i < n; i++) {
+        const cx = rawPtsCV[3*i], cy = rawPtsCV[3*i+1], cz = rawPtsCV[3*i+2];
+        const gx = cx, gy = -cy, gz = -cz;
+        pos[3*i] = gx; pos[3*i+1] = gy; pos[3*i+2] = gz;
+
+        const lum = (rawLum[i] !== undefined ? rawLum[i] : 180) / 255.0;
+        const shade = 0.38 + 0.62 * lum;
+        if (mode === "luma") {
+          col[3*i] = shade * 0.92; col[3*i+1] = shade * 0.96; col[3*i+2] = shade;
+        } else if (mode === "depth") {
+          const rgb = turboColormap((cz - 0.3) / 2.2);
+          col[3*i] = rgb[0]*shade; col[3*i+1] = rgb[1]*shade; col[3*i+2] = rgb[2]*shade;
+        } else {
+          const rgb = turboColormap((gy + 0.45) / 0.95);
+          col[3*i] = rgb[0]*shade; col[3*i+1] = rgb[1]*shade; col[3*i+2] = rgb[2]*shade;
+        }
+      }
+      uploadBuf(cloudBuf, pos, col);
+    }
+    document.getElementById("colorMode").onchange = rebuildCloudColors;
+
+    function buildFrustumGeometry(centerCV, Rwc) {
+      const s = 0.11, z = 0.16;
+      const localCorners = [
+        [0, 0, 0],
+        [-s, -s*0.75, z],
+        [ s, -s*0.75, z],
+        [ s,  s*0.75, z],
+        [-s,  s*0.75, z]
+      ];
+      const worldGL = localCorners.map(p => {
+        const wx = centerCV[0] + Rwc[0]*p[0] + Rwc[1]*p[1] + Rwc[2]*p[2];
+        const wy = centerCV[1] + Rwc[3]*p[0] + Rwc[4]*p[1] + Rwc[5]*p[2];
+        const wz = centerCV[2] + Rwc[6]*p[0] + Rwc[7]*p[1] + Rwc[8]*p[2];
+        return cvToGl(wx, wy, wz);
+      });
+      const edges = [[0,1],[0,2],[0,3],[0,4],[1,2],[2,3],[3,4],[4,1]];
+      const pos = new Float32Array(edges.length * 6);
+      const col = new Float32Array(edges.length * 6);
+      edges.forEach((e, idx) => {
+        const a = worldGL[e[0]], b = worldGL[e[1]];
+        pos.set([a[0], a[1], a[2], b[0], b[1], b[2]], idx * 6);
+        col.set([0.22, 0.95, 0.62, 0.22, 0.95, 0.62], idx * 6);
+      });
+      uploadBuf(frustumBuf, pos, col);
+    }
+
+    // Polling telemetry loop (decoupled, non-overlapping)
+    let lastFrameShown = -1;
+    async function pollTelemetry() {
+      try {
+        const resp = await fetch("/api/snapshot", { cache: "no-store" });
+        const data = await resp.json();
+        if (data && data.frame_id !== undefined && data.frame_id !== lastFrameShown) {
+          lastFrameShown = data.frame_id;
+          updateHUD(data);
+
+          rawPtsCV = b64ToFloat32(data.buffers.points_f32);
+          rawLum = b64ToUint8(data.buffers.lum_u8);
+          rebuildCloudColors();
+
+          // Trajectory polyline
+          const trCV = b64ToFloat32(data.buffers.traj_f32);
+          const nt = trCV.length / 3;
+          if (nt >= 2) {
+            const tp = new Float32Array(nt * 3);
+            const tc = new Float32Array(nt * 3);
+            for (let i = 0; i < nt; i++) {
+              const g = cvToGl(trCV[3*i], trCV[3*i+1], trCV[3*i+2]);
+              tp[3*i] = g[0]; tp[3*i+1] = g[1]; tp[3*i+2] = g[2];
+              tc[3*i] = 0.22; tc[3*i+1] = 0.74; tc[3*i+2] = 0.98;
+            }
+            uploadBuf(trajBuf, tp, tc);
+          } else { trajBuf.count = 0; }
+
+          // Keyframe markers
+          const kfCV = b64ToFloat32(data.buffers.kf_f32);
+          const nk = kfCV.length / 3;
+          if (nk > 0) {
+            const kp = new Float32Array(nk * 3);
+            const kc = new Float32Array(nk * 3);
+            for (let i = 0; i < nk; i++) {
+              const g = cvToGl(kfCV[3*i], kfCV[3*i+1], kfCV[3*i+2]);
+              kp[3*i] = g[0]; kp[3*i+1] = g[1]; kp[3*i+2] = g[2];
+              kc[3*i] = 0.98; kc[3*i+1] = 0.75; kc[3*i+2] = 0.15;
+            }
+            uploadBuf(kfBuf, kp, kc);
+          } else { kfBuf.count = 0; }
+
+          buildFrustumGeometry(data.camera.center, data.camera.R_wc);
+
+          if (followCam) {
+            const cg = cvToGl(data.camera.center[0], data.camera.center[1], data.camera.center[2]);
+            target[0] = 0.85 * target[0] + 0.15 * cg[0];
+            target[1] = 0.85 * target[1] + 0.15 * cg[1];
+            target[2] = 0.85 * target[2] + 0.15 * (cg[2] - 0.55);
+          }
+
+          if (data.has_jpeg) {
+            document.getElementById("pipImg").src = "/api/frame.jpg?f=" + data.frame_id;
+          }
+        }
+      } catch (_) {}
+      setTimeout(pollTelemetry, 45);
+    }
+
+    function setBar(idBar, idVal, ms) {
+      const pct = Math.min(100, (ms / 33.3) * 100);
+      document.getElementById(idBar).style.width = pct.toFixed(1) + "%";
+      document.getElementById(idVal).textContent = ms.toFixed(1) + " ms";
+    }
+
+    function updateHUD(d) {
+      document.getElementById("frameCounter").textContent = "Trame #" + d.frame_id;
+      const badge = document.getElementById("stateBadge");
+      badge.textContent = d.state;
+      badge.className = "badge " + (d.state === "TRACKING" ? "badge-track" : (d.state === "LOST" ? "badge-lost" : "badge-init"));
+
+      const banner = document.getElementById("calibBanner");
+      if (d.is_calibrated) {
+        banner.textContent = "Intrinsèques : Caméra calibrée (YAML K, D)";
+        banner.className = "calib-note calib-ok";
+      } else {
+        banner.textContent = "Intrinsèques : Modèle sténopé auto (HFOV 62° — sans calib)";
+        banner.className = "calib-note";
+      }
+
+      document.getElementById("kpiFps").textContent = d.fps.toFixed(1) + " FPS";
+      document.getElementById("kpiVoxels").textContent = d.counts.voxels.toLocaleString("fr-FR");
+      document.getElementById("kpiRam").textContent = d.ram_mb.toFixed(0) + " Mo";
+      document.getElementById("kpiTracks").textContent = d.counts.tracks;
+      document.getElementById("kpiInliers").textContent = d.counts.inliers;
+      document.getElementById("kpiKf").textContent = d.counts.keyframes + " / 10";
+
+      document.getElementById("totalMsLabel").textContent = d.timings.total.toFixed(1) + " ms / 33.3 ms";
+      setBar("barFe", "valFe", d.timings.fe);
+      setBar("barPose", "valPose", d.timings.pose);
+      setBar("barMap", "valMap", Math.max(0, d.timings.map));
+      setBar("barBa", "valBa", d.timings.ba);
+    }
+
+    function drawBuffer(buf, mode, ptSize, isPt) {
+      if (buf.count === 0) return;
+      gl.uniform1f(locPtSize, ptSize);
+      gl.uniform1i(locIsPt, isPt ? 1 : 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf.pos);
+      gl.enableVertexAttribArray(locPos);
+      gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf.col);
+      gl.enableVertexAttribArray(locCol);
+      gl.vertexAttribPointer(locCol, 3, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(mode, 0, buf.count);
+    }
+
+    function renderLoop() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.floor(window.innerWidth * dpr);
+      const h = Math.floor(window.innerHeight * dpr);
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w; canvas.height = h;
+      }
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.enable(gl.DEPTH_TEST);
+      gl.clearColor(0.043, 0.055, 0.078, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      const eye = [
+        target[0] + dist * Math.cos(pitch) * Math.sin(yaw),
+        target[1] + dist * Math.sin(pitch),
+        target[2] + dist * Math.cos(pitch) * Math.cos(yaw)
+      ];
+      const proj = mat4Perspective(52 * Math.PI / 180, canvas.width / Math.max(1, canvas.height), 0.03, 80.0);
+      const view = mat4LookAt(eye, target, [0, 1, 0]);
+      const mvp = mat4Mul(proj, view);
+      gl.uniformMatrix4fv(locMVP, false, mvp);
+
+      const ptSize = parseFloat(document.getElementById("ptSize").value) * dpr;
+      drawBuffer(gridBuf, gl.LINES, 1.0, false);
+      drawBuffer(cloudBuf, gl.POINTS, ptSize, true);
+      drawBuffer(trajBuf, gl.LINE_STRIP, 1.0, false);
+      drawBuffer(kfBuf, gl.POINTS, 6.5 * dpr, true);
+      drawBuffer(frustumBuf, gl.LINES, 1.0, false);
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    pollTelemetry();
+    requestAnimationFrame(renderLoop);
+  </script>
+</body>
+</html>
